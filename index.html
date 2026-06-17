@@ -1,0 +1,499 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Dashboard de Análisis del Flujo de Efectivo</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    background: #F4F1EA;
+    color: #2C2C2A;
+    margin: 0;
+    padding: 24px;
+  }
+  .container { max-width: 1200px; margin: 0 auto; }
+
+  header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 16px;
+    background: #fff;
+    border: 0.5px solid #D3D1C7;
+    border-radius: 12px;
+    padding: 20px 24px;
+    margin-bottom: 24px;
+  }
+  .header-left { display: flex; align-items: center; gap: 16px; }
+  .header-icon {
+    width: 56px; height: 56px; border-radius: 12px;
+    background: #CEB3F5; display: flex; align-items: center; justify-content: center;
+    flex-shrink: 0;
+  }
+  .header-icon svg { width: 30px; height: 30px; }
+  .header-title-group .eyebrow {
+    font-size: 13px; color: #5F5E5A; margin-bottom: 4px; letter-spacing: 0.04em; text-transform: uppercase;
+  }
+  .header-title-group h1 { font-size: 20px; font-weight: 600; margin: 0; }
+
+  .controls-area { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+  .upload-label {
+    display: inline-flex; align-items: center; gap: 8px;
+    background: #534AB7; color: #fff; font-size: 13px; font-weight: 500;
+    padding: 10px 18px; border-radius: 8px; cursor: pointer;
+    border: none; transition: opacity 0.15s;
+  }
+  .upload-label:hover { opacity: 0.88; }
+  .upload-status { font-size: 12px; color: #5F5E5A; }
+  input[type="file"] { display: none; }
+  select#yearSelect {
+    font-size: 13px; padding: 9px 14px; border: 1px solid #D3D1C7; border-radius: 8px;
+    background: #fff; color: #2C2C2A;
+  }
+
+  .dashboard-title {
+    text-align: center; font-size: 22px; font-weight: 700;
+    letter-spacing: 0.06em; margin: 0 0 24px;
+    color: #2C2C2A;
+  }
+
+  .kpi-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    gap: 16px;
+    margin-bottom: 24px;
+  }
+  .kpi-card { border-radius: 12px; padding: 18px 20px; border: 0.5px solid #D3D1C7; }
+  .kpi-card.operacion  { background: #F5CFB3; }
+  .kpi-card.inversion  { background: #D9F5B3; }
+  .kpi-card.financiamiento { background: #B3D9F5; }
+  .kpi-card.total      { background: #CEB3F5; }
+  .kpi-label { font-size: 13px; font-weight: 500; margin-bottom: 8px; color: #44413a; }
+  .kpi-value { font-size: 26px; font-weight: 700; color: #2C2C2A; }
+
+  .charts-grid {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 20px;
+    margin-bottom: 24px;
+  }
+  @media (max-width: 800px) { .charts-grid { grid-template-columns: 1fr; } }
+  .chart-card {
+    background: #fff; border: 0.5px solid #D3D1C7; border-radius: 12px;
+    padding: 20px;
+  }
+  .chart-card.full { grid-column: 1 / -1; }
+  .chart-title { font-size: 15px; font-weight: 600; margin: 0 0 12px; }
+  .chart-wrap { position: relative; width: 100%; height: 280px; }
+  .empty-note { font-size: 13px; color: #888780; text-align: center; padding: 8px 0 0; }
+
+  footer { text-align: center; font-size: 12px; color: #888780; margin-top: 16px; padding-bottom: 12px; }
+</style>
+</head>
+<body>
+<div class="container">
+
+  <header>
+    <div class="header-left">
+      <div class="header-icon">
+        <svg viewBox="0 0 24 24" fill="none" stroke="#3C3489" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M3 3v18h18"/>
+          <path d="M3 12h4l3 6 4-12 3 6h4"/>
+        </svg>
+      </div>
+      <div class="header-title-group">
+        <div class="eyebrow">Reporte automatizado</div>
+        <h1>Análisis del Estado de Flujo de Efectivo</h1>
+      </div>
+    </div>
+    <div class="controls-area">
+      <select id="yearSelect"></select>
+      <label class="upload-label" for="fileInput">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+          <polyline points="17 8 12 3 7 8"/>
+          <line x1="12" y1="3" x2="12" y2="15"/>
+        </svg>
+        Cargar archivo Excel
+      </label>
+      <input type="file" id="fileInput" accept=".xlsx,.xls"/>
+      <span class="upload-status" id="uploadStatus">Archivo cargado: flujo_de_efectivo.xlsx</span>
+    </div>
+  </header>
+
+  <div class="dashboard-title">DASHBOARD DE ANALISIS DEL FLUJO DE EFECTIVO</div>
+
+  <div class="kpi-grid">
+    <div class="kpi-card operacion">
+      <div class="kpi-label">Flujo neto operativo</div>
+      <div class="kpi-value" id="kpiOperacion">--</div>
+    </div>
+    <div class="kpi-card inversion">
+      <div class="kpi-label">Flujo neto de inversión</div>
+      <div class="kpi-value" id="kpiInversion">--</div>
+    </div>
+    <div class="kpi-card financiamiento">
+      <div class="kpi-label">Flujo neto de financiamiento</div>
+      <div class="kpi-value" id="kpiFinanciamiento">--</div>
+    </div>
+    <div class="kpi-card total">
+      <div class="kpi-label">Flujo neto total del periodo</div>
+      <div class="kpi-value" id="kpiTotal">--</div>
+    </div>
+  </div>
+
+  <div class="charts-grid">
+    <div class="chart-card">
+      <div class="chart-title">Actividades de operación</div>
+      <div class="chart-wrap"><canvas id="chartOperacion"></canvas></div>
+    </div>
+    <div class="chart-card">
+      <div class="chart-title">Actividades de inversión</div>
+      <div class="chart-wrap"><canvas id="chartInversion"></canvas></div>
+    </div>
+    <div class="chart-card">
+      <div class="chart-title">Actividades de financiamiento</div>
+      <div class="chart-wrap"><canvas id="chartFinanciamiento"></canvas></div>
+    </div>
+    <div class="chart-card">
+      <div class="chart-title">Distribución por actividad</div>
+      <div class="chart-wrap"><canvas id="chartCategoria"></canvas></div>
+    </div>
+    <div class="chart-card full">
+      <div class="chart-title">Efectivo al inicio vs. efectivo al final del periodo</div>
+      <div class="chart-wrap"><canvas id="chartComparativo"></canvas></div>
+      <div class="empty-note" id="balanceNote"></div>
+    </div>
+  </div>
+
+  <footer>Carga un archivo Excel con el Estado de Flujo de Efectivo para actualizar el dashboard automáticamente</footer>
+</div>
+
+<script>
+function fmt(v) {
+  const sign = v < 0 ? '-' : '';
+  return sign + 'Bs ' + Math.abs(Math.round(v)).toLocaleString('es-BO');
+}
+
+let charts = {};
+let workbookData = null;
+
+function destroyCharts() {
+  Object.values(charts).forEach(c => c && c.destroy());
+  charts = {};
+}
+
+function parseWorkbook(ws) {
+  const cellInfo = XLSX.utils.decode_range(ws['!ref']);
+  let years = [];
+  let headerRow = null;
+
+  for (let r = cellInfo.s.r; r <= cellInfo.e.r; r++) {
+    const a = ws[XLSX.utils.encode_cell({ r, c: 0 })];
+    if (a && String(a.v).trim().toUpperCase() === 'CONCEPTO') {
+      headerRow = r;
+      for (let c = 1; c <= cellInfo.e.c; c++) {
+        const hc = ws[XLSX.utils.encode_cell({ r, c })];
+        if (hc && hc.v !== undefined && hc.v !== null && String(hc.v).trim() !== '') {
+          years.push({ col: c, label: String(hc.v).trim() });
+        }
+      }
+      break;
+    }
+  }
+  if (years.length === 0) years = [{ col: 1, label: 'Valor' }];
+
+  const rows = [];
+  let currentSection = null;
+
+  for (let r = cellInfo.s.r; r <= cellInfo.e.r; r++) {
+    if (r === headerRow) continue;
+    const a = ws[XLSX.utils.encode_cell({ r, c: 0 })];
+    if (!a || a.v === undefined || a.v === null) continue;
+    const label = String(a.v).trim();
+    if (!label) continue;
+
+    const upperLabel = label.toUpperCase();
+    const isAllCaps = label === upperLabel && /[A-ZÁÉÍÓÚÑ]/.test(label);
+
+    const values = {};
+    years.forEach(y => {
+      const vc = ws[XLSX.utils.encode_cell({ r, c: y.col })];
+      values[y.label] = (vc && typeof vc.v === 'number') ? vc.v : null;
+    });
+    const hasAnyValue = Object.values(values).some(v => v !== null);
+
+    if (isAllCaps && upperLabel.includes('ACTIVIDADES') && !hasAnyValue) {
+      if (upperLabel.includes('OPERATIVAS') || upperLabel.includes('OPERACI')) currentSection = 'operacion';
+      else if (upperLabel.includes('INVERSI')) currentSection = 'inversion';
+      else if (upperLabel.includes('FINANCIAMIENTO')) currentSection = 'financiamiento';
+      continue;
+    }
+    if (upperLabel === 'RESUMEN') { currentSection = 'resumen'; continue; }
+
+    if (isAllCaps && hasAnyValue) {
+      let type = 'subtotal';
+      if (upperLabel.includes('EFECTIVO AL INICIO')) type = 'efectivoInicial';
+      else if (upperLabel.includes('EFECTIVO AL FINAL')) type = 'efectivoFinal';
+      else if (upperLabel.includes('FLUJO NETO DE ACTIVIDADES OPERATIVAS') || upperLabel.includes('FLUJO NETO OPERATIVO')) type = 'totalOperacion';
+      else if (upperLabel.includes('FLUJO NETO DE ACTIVIDADES DE INVERSI')) type = 'totalInversion';
+      else if (upperLabel.includes('FLUJO NETO DE ACTIVIDADES DE FINANCIAMIENTO')) type = 'totalFinanciamiento';
+      else if (upperLabel.includes('FLUJO NETO TOTAL')) type = 'totalGeneral';
+      rows.push({ label, values, type, section: currentSection });
+      continue;
+    }
+
+    if (currentSection === 'resumen' && hasAnyValue) {
+      if (upperLabel.includes('EFECTIVO AL INICIO')) { rows.push({ label, values, type: 'efectivoInicial', section: currentSection }); continue; }
+      if (upperLabel.includes('FLUJO NETO TOTAL'))   { rows.push({ label, values, type: 'totalGeneral',    section: currentSection }); continue; }
+    }
+
+    if (hasAnyValue && currentSection && ['operacion','inversion','financiamiento'].includes(currentSection)) {
+      rows.push({ label, values, type: 'detail', section: currentSection });
+    }
+  }
+  return { years: years.map(y => y.label), rows };
+}
+
+function buildDataForYear(parsed, yearLabel) {
+  const operacion = [], inversion = [], financiamiento = [];
+  let totalOperacion = 0, totalInversion = 0, totalFinanciamiento = 0, totalGeneral = null;
+  let efectivoInicial = null, efectivoFinal = null;
+
+  parsed.rows.forEach(row => {
+    const v = row.values[yearLabel];
+    if (v === null || v === undefined) return;
+    if (row.type === 'detail') {
+      if (row.section === 'operacion')      operacion.push({ label: row.label, value: v });
+      else if (row.section === 'inversion') inversion.push({ label: row.label, value: v });
+      else if (row.section === 'financiamiento') financiamiento.push({ label: row.label, value: v });
+    } else if (row.type === 'totalOperacion')      totalOperacion = v;
+    else if (row.type === 'totalInversion')         totalInversion = v;
+    else if (row.type === 'totalFinanciamiento')    totalFinanciamiento = v;
+    else if (row.type === 'totalGeneral')            totalGeneral = v;
+    else if (row.type === 'efectivoInicial')         efectivoInicial = v;
+    else if (row.type === 'efectivoFinal')           efectivoFinal = v;
+  });
+
+  if (totalGeneral === null) totalGeneral = totalOperacion + totalInversion + totalFinanciamiento;
+  return { operacion, inversion, financiamiento, totalOperacion, totalInversion, totalFinanciamiento, totalGeneral, efectivoInicial, efectivoFinal };
+}
+
+function renderDashboard(data) {
+  destroyCharts();
+  const { operacion, inversion, financiamiento, totalOperacion, totalInversion, totalFinanciamiento, totalGeneral, efectivoInicial, efectivoFinal } = data;
+
+  document.getElementById('kpiOperacion').textContent      = fmt(totalOperacion);
+  document.getElementById('kpiInversion').textContent      = fmt(totalInversion);
+  document.getElementById('kpiFinanciamiento').textContent = fmt(totalFinanciamiento);
+  document.getElementById('kpiTotal').textContent          = fmt(totalGeneral);
+
+  const barOpts = (color) => ({
+    responsive: true, maintainAspectRatio: false,
+    plugins: { legend: { display: false } },
+    scales: {
+      y: { ticks: { callback: (v) => fmt(v) } },
+      x: { ticks: { autoSkip: false, maxRotation: 60, font: { size: 10 } } }
+    }
+  });
+
+  charts.operacion = new Chart(document.getElementById('chartOperacion'), {
+    type: 'bar',
+    data: { labels: operacion.map(x => x.label), datasets: [{ data: operacion.map(x => x.value), backgroundColor: '#F5CFB3' }] },
+    options: barOpts('#F5CFB3')
+  });
+
+  charts.inversion = new Chart(document.getElementById('chartInversion'), {
+    type: 'bar',
+    data: { labels: inversion.map(x => x.label), datasets: [{ data: inversion.map(x => x.value), backgroundColor: '#D9F5B3' }] },
+    options: barOpts('#D9F5B3')
+  });
+
+  charts.financiamiento = new Chart(document.getElementById('chartFinanciamiento'), {
+    type: 'bar',
+    data: { labels: financiamiento.map(x => x.label), datasets: [{ data: financiamiento.map(x => x.value), backgroundColor: '#B3D9F5' }] },
+    options: barOpts('#B3D9F5')
+  });
+
+  // Gráfico circular: Operación #F5CFB3, Inversión #D9F5B3, Financiamiento #B3D9F5
+  charts.categoria = new Chart(document.getElementById('chartCategoria'), {
+    type: 'pie',
+    data: {
+      labels: ['Operación', 'Inversión', 'Financiamiento'],
+      datasets: [{
+        data: [Math.abs(totalOperacion), Math.abs(totalInversion), Math.abs(totalFinanciamiento)],
+        backgroundColor: ['#F5CFB3', '#D9F5B3', '#B3D9F5']
+      }]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      plugins: {
+        legend: {
+          display: true,
+          position: 'bottom',
+          labels: { font: { size: 12 }, padding: 16 }
+        }
+      }
+    }
+  });
+
+  const inicial = efectivoInicial !== null ? efectivoInicial : 0;
+  const final   = efectivoFinal   !== null ? efectivoFinal   : (inicial + totalGeneral);
+
+  // Gráfico comparativo: inicio #88CEA3, final #CE88B3
+  const variacion    = final - inicial;
+  const variacionPct = inicial !== 0 ? ((variacion / Math.abs(inicial)) * 100) : 0;
+  const pctSign      = variacionPct >= 0 ? '+' : '';
+
+  charts.comparativo = new Chart(document.getElementById('chartComparativo'), {
+    type: 'bar',
+    data: {
+      labels: ['Efectivo al inicio', 'Efectivo al final'],
+      datasets: [{
+        data: [inicial, final],
+        backgroundColor: ['#88CEA3', '#CE88B3']
+      }]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      plugins: {
+        legend: { display: false },
+        datalabels: { display: false },
+        tooltip: {
+          callbacks: {
+            label: function(ctx) {
+              const val = ctx.raw;
+              if (ctx.dataIndex === 0) return fmt(val) + '   (100% — base)';
+              return fmt(val) + '   (' + pctSign + variacionPct.toFixed(1) + '% vs inicio)';
+            }
+          }
+        }
+      },
+      scales: { y: { ticks: { callback: (v) => fmt(v) } } },
+      animation: {
+        onComplete: function() {
+          const chart = this;
+          const ctx   = chart.ctx;
+          const ds    = chart.getDatasetMeta(0);
+          ctx.save();
+          ctx.textAlign    = 'center';
+          ctx.textBaseline = 'bottom';
+          ctx.font         = 'bold 13px -apple-system, BlinkMacSystemFont, Segoe UI, Roboto, sans-serif';
+          ds.data.forEach(function(bar, i) {
+            const val = chart.data.datasets[0].data[i];
+            let text;
+            if (i === 0) {
+              text = fmt(val) + '  (100%)';
+              ctx.fillStyle = '#2C2C2A';
+            } else {
+              text = fmt(val) + '  (' + pctSign + variacionPct.toFixed(1) + '%)';
+              ctx.fillStyle = variacionPct >= 0 ? '#1B6B38' : '#8B1A1A';
+            }
+            ctx.fillText(text, bar.x, bar.y - 6);
+          });
+          ctx.restore();
+        }
+      }
+    }
+  });
+
+  const sign = variacion >= 0 ? 'aumentó' : 'disminuyó';
+  document.getElementById('balanceNote').textContent =
+    'El efectivo ' + sign + ' en ' + fmt(Math.abs(variacion)) +
+    ' durante el periodo (' + pctSign + variacionPct.toFixed(1) + '% de variación respecto al inicio).';
+
+  buildLegend('chartOperacion',      operacion,      '#F5CFB3');
+  buildLegend('chartInversion',      inversion,      '#D9F5B3');
+  buildLegend('chartFinanciamiento', financiamiento, '#B3D9F5');
+}
+
+function buildLegend(canvasId, items, color) {
+  const canvas = document.getElementById(canvasId);
+  let legend = canvas.parentElement.querySelector('.custom-legend');
+  if (legend) legend.remove();
+  if (!items || items.length === 0) return;
+  legend = document.createElement('div');
+  legend.className = 'custom-legend';
+  legend.style.cssText = 'display:flex;flex-wrap:wrap;gap:12px;font-size:12px;color:#5F5E5A;margin-top:12px;';
+  legend.innerHTML = items.map(x =>
+    '<span style="display:flex;align-items:center;gap:4px;">' +
+    '<span style="width:10px;height:10px;border-radius:2px;background:' + color + ';display:inline-block;flex-shrink:0;"></span>' +
+    x.label + ': ' + fmt(x.value) + '</span>'
+  ).join('');
+  canvas.parentElement.insertAdjacentElement('afterend', legend);
+}
+
+function populateYearSelect(years) {
+  const sel = document.getElementById('yearSelect');
+  sel.innerHTML = '';
+  years.forEach(y => {
+    const opt = document.createElement('option');
+    opt.value = y; opt.textContent = y;
+    sel.appendChild(opt);
+  });
+}
+
+function loadAndRender() {
+  const yearLabel = document.getElementById('yearSelect').value;
+  renderDashboard(buildDataForYear(workbookData, yearLabel));
+}
+
+document.getElementById('yearSelect').addEventListener('change', loadAndRender);
+
+// Datos reales precargados desde flujo_de_efectivo.xlsx
+const preloadedRows = [
+  { label: 'Depreciación y Amortización',                   values: { 'AÑO 2024 (Bs)': 593209876.28,   'AÑO 2023 (Bs)': 659941808.39  }, type: 'detail',              section: 'operacion'      },
+  { label: 'Variación en Cuentas por Cobrar',               values: { 'AÑO 2024 (Bs)':-3571509173.42,  'AÑO 2023 (Bs)':-2150420110.4  }, type: 'detail',              section: 'operacion'      },
+  { label: 'Variación en inventarios',                      values: { 'AÑO 2024 (Bs)': 59934784.11,    'AÑO 2023 (Bs)':-120450230.15  }, type: 'detail',              section: 'operacion'      },
+  { label: 'Variación en cuentas por pagar',                values: { 'AÑO 2024 (Bs)': 2334272534.03,  'AÑO 2023 (Bs)': 1840560400.2  }, type: 'detail',              section: 'operacion'      },
+  { label: 'Variación en otros activos/pasivos corrientes', values: { 'AÑO 2024 (Bs)': 6410869173.03,  'AÑO 2023 (Bs)':-15290500.5    }, type: 'detail',              section: 'operacion'      },
+  { label: 'FLUJO NETO DE ACTIVIDADES OPERATIVAS',          values: { 'AÑO 2024 (Bs)': 6920462263.34,  'AÑO 2023 (Bs)': 632649902.3   }, type: 'totalOperacion',      section: 'operacion'      },
+  { label: 'Adquisición de activos fijos (CAPEX)',          values: { 'AÑO 2024 (Bs)':-850991560.32,   'AÑO 2023 (Bs)':-910450000     }, type: 'detail',              section: 'inversion'      },
+  { label: 'Venta de activos fijos',                        values: { 'AÑO 2024 (Bs)': 0,              'AÑO 2023 (Bs)': 0             }, type: 'detail',              section: 'inversion'      },
+  { label: 'Adquisición de inversiones',                    values: { 'AÑO 2024 (Bs)': 3877539306.64,  'AÑO 2023 (Bs)':-730790710.4   }, type: 'detail',              section: 'inversion'      },
+  { label: 'FLUJO NETO DE ACTIVIDADES DE INVERSIÓN',        values: { 'AÑO 2024 (Bs)': 3026547746.32,  'AÑO 2023 (Bs)':-1641240710.4  }, type: 'totalInversion',      section: 'inversion'      },
+  { label: 'Obtención de préstamos bancarios',              values: { 'AÑO 2024 (Bs)': 201530691.52,   'AÑO 2023 (Bs)': 15200450.2    }, type: 'detail',              section: 'financiamiento' },
+  { label: 'Pago de préstamos',                             values: { 'AÑO 2024 (Bs)':-224924385.28,   'AÑO 2023 (Bs)':-180450200.15  }, type: 'detail',              section: 'financiamiento' },
+  { label: 'Emisión de acciones / aportes de capital',      values: { 'AÑO 2024 (Bs)': 0,              'AÑO 2023 (Bs)': 0             }, type: 'detail',              section: 'financiamiento' },
+  { label: 'Pago de dividendos',                            values: { 'AÑO 2024 (Bs)':-8290654521.8,   'AÑO 2023 (Bs)': 1540230120.5  }, type: 'detail',              section: 'financiamiento' },
+  { label: 'FLUJO NETO DE ACTIVIDADES DE FINANCIAMIENTO',   values: { 'AÑO 2024 (Bs)':-8314048215.56,  'AÑO 2023 (Bs)': 1374980370.55 }, type: 'totalFinanciamiento', section: 'financiamiento' },
+  { label: 'Flujo neto total del período',                  values: { 'AÑO 2024 (Bs)': 1631961794.1,   'AÑO 2023 (Bs)': 366389562.45  }, type: 'totalGeneral',        section: 'resumen'        },
+  { label: 'Efectivo al inicio del período',                values: { 'AÑO 2024 (Bs)': 4184786941.59,  'AÑO 2023 (Bs)': 3818397379.14 }, type: 'efectivoInicial',     section: 'resumen'        },
+  { label: 'EFECTIVO AL FINAL DEL PERÍODO',                 values: { 'AÑO 2024 (Bs)': 5816748735.69,  'AÑO 2023 (Bs)': 4184786941.59 }, type: 'efectivoFinal',       section: 'resumen'        },
+];
+
+workbookData = { years: ['AÑO 2024 (Bs)', 'AÑO 2023 (Bs)'], rows: preloadedRows };
+populateYearSelect(workbookData.years);
+loadAndRender();
+
+document.getElementById('fileInput').addEventListener('change', function(e) {
+  const file = e.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = function(evt) {
+    try {
+      const wb = XLSX.read(evt.target.result, { type: 'array' });
+      const ws = wb.Sheets[wb.SheetNames[0]];
+      const parsed = parseWorkbook(ws);
+      if (parsed.rows.length === 0) {
+        document.getElementById('uploadStatus').textContent = 'No se encontraron datos reconocibles. Verifica la estructura del archivo.';
+        return;
+      }
+      workbookData = parsed;
+      populateYearSelect(parsed.years);
+      loadAndRender();
+      document.getElementById('uploadStatus').textContent = 'Archivo cargado: ' + file.name;
+    } catch (err) {
+      document.getElementById('uploadStatus').textContent = 'Error al leer el archivo: ' + err.message;
+    }
+  };
+  reader.readAsArrayBuffer(file);
+});
+</script>
+</body>
+</html>
